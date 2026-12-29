@@ -1,0 +1,28 @@
+name: identity-check
+on: pull_request
+
+permissions:
+  id-token: write
+
+jobs:
+  plan-role:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Show the subject GitHub puts in the token
+        run: |
+          curl -s -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" |
+            jq -r '.value | split(".")[1] | gsub("-";"+") | gsub("_";"/")
+                   | @base64d | fromjson | .sub'
+
+      - name: Trade the token for a temporary AWS login
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_PLAN_ROLE_ARN }}
+          aws-region: us-east-2
+          mask-aws-account-id: true
+
+      - name: Prove who we are
+        run: |
+          aws sts get-caller-identity --query Arn --output text |
+            sed -E 's/[0-9]{12}/ACCOUNT/'
